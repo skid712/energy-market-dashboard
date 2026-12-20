@@ -10,7 +10,7 @@ function IndicatorCard({ indicator }: { indicator: Indicator }) {
     return (
       <article className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="text-sm font-medium text-zinc-500 dark:text-zinc-400">{indicator.name}</h2>
-        <p className="mt-2 text-sm text-zinc-500">아직 값이 없습니다.</p>
+        <p className="mt-2 text-sm text-zinc-500">아직 수집된 값이 없습니다.</p>
       </article>
     );
   }
@@ -63,9 +63,9 @@ function DataNotice({ data }: { data: DashboardData }) {
   const message =
     data.origin === "supabase" ? (
       <>
-        <strong>Supabase</strong>에서 읽어 온 값입니다. 지금은 SQL로 직접 넣은{" "}
-        <strong>연습용 값</strong>이며 실제 시세가 아닙니다. 3주차에 실제 데이터를
-        자동으로 모으도록 바꿉니다.
+        공개 API에서 <strong>매일 자동으로 모은 값</strong>입니다. 지표마다 발표
+        시점이 달라 기준일이 서로 다를 수 있습니다. 투자·업무 판단에는 원 출처를
+        확인하세요.
       </>
     ) : data.reason === "not-configured" ? (
       <>

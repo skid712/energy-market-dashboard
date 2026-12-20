@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { createSupabaseClient } from "./supabase";
 import { sampleIndicators } from "./sample-indicators";
 import type { DashboardData, Indicator } from "./types";
@@ -18,6 +18,8 @@ export async function getDashboardData(): Promise<DashboardData> {
   // 결과를 잠깐 저장해 두고 재사용합니다. 'minutes'는 약 1분마다 새로 읽습니다.
   // SQL Editor에서 값을 넣고 1분쯤 뒤 새로고침하면 화면에 반영됩니다.
   cacheLife("minutes");
+  // Cron이 새 값을 저장한 뒤 revalidateTag("indicators")로 이 캐시를 바로 비울 수 있게 이름표를 붙입니다.
+  cacheTag("indicators");
 
   const supabase = createSupabaseClient();
   if (!supabase) {

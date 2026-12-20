@@ -11,8 +11,8 @@ SMP, 천연가스 가격, 환율 같은 **공개 시장지표**를 매일 모아
 | 주차 | 만드는 것 | 배우는 것 | 상태 |
 |---|---|---|---|
 | 1주차 | Next.js 기본 페이지를 Vercel에 배포 | Git 연동 자동 배포, Preview URL | 완료 |
-| 2주차 | 지표 테이블 + 수동 입력 데이터로 차트 | Supabase Postgres, 테이블 설계, SDK | 진행 중 |
-| 3주차 | 매일 API를 불러 DB에 저장 | Vercel Cron, 환경변수·비밀키 관리 | |
+| 2주차 | 지표 테이블 + 수동 입력 데이터로 차트 | Supabase Postgres, 테이블 설계, SDK | 완료 |
+| 3주차 | 매일 API를 불러 DB에 저장 | Vercel Cron, 환경변수·비밀키 관리 | 진행 중 |
 | 4주차 | 로그인 후 내 관심지표·알림 기준 저장 | Supabase Auth, RLS | |
 | 심화 | 변동 AI 요약, 기준 초과 시 메일 알림 | Edge Function, 외부 AI API | |
 
@@ -37,16 +37,21 @@ app/
   layout.tsx            모든 페이지를 감싸는 틀 (제목, 폰트, 언어)
   page.tsx              첫 화면 (지표 카드)
   globals.css           전역 스타일 (Tailwind, 그래프 색)
+app/api/cron/collect/
+  route.ts              매일 실행되는 수집 작업 (Vercel Cron이 호출)
 components/
   indicator-chart.tsx   지표별 선 그래프 (마우스·키보드로 값 확인, 표로 보기)
 lib/
-  supabase.ts           Supabase 클라이언트 (환경변수에서 접속 정보 읽기)
+  supabase.ts           Supabase 클라이언트 (공개 키, 읽기용)
+  supabase-admin.ts     Supabase 관리자 클라이언트 (secret 키, 서버에서 쓰기용)
+  collectors/           지표별 외부 API 수집 코드 (EIA, Frankfurter …)
   indicators.ts         Supabase에서 지표와 최근 30일 값을 읽어 오기 (1분 캐시)
   sample-indicators.ts  Supabase 연결 전에 쓰는 샘플 값
   types.ts              데이터 모양(타입) 정의
 supabase/
   migrations/           테이블·RLS 정책을 만드는 SQL
-  seed.sql              연습용 샘플 데이터 SQL
+  seed.sql              연습용 샘플 데이터 SQL (2주차 전용)
+vercel.json             Cron 일정 (매일 07시 KST)
 ```
 
 ## 1주차: Vercel 배포
@@ -121,3 +126,51 @@ sort_order
    ```
 2. `indicators`에 새 지표(예: `JKM`)를 추가하고 값을 몇 개 넣어서, 카드가 자동으로 하나 늘어나는지 확인하기
 3. RLS 확인: Supabase의 **Authentication → Policies** 화면에서 두 테이블에 SELECT 정책만 있는 것을 확인하고, 그래서 웹사이트(Publishable key)로는 조회만 되고 값을 넣거나 지울 수 없다는 것 이해하기
+
+## 3주차: 실제 데이터 자동 수집
+
+### 동작 방식
+
+```
+매일 07시대(KST) Vercel Cron
+  → GET /api/cron/collect  (Authorization: Bearer <CRON_SECRET>)
+    → 지표별 수집기가 공개 API 호출 (최근 30일)
+    → Supabase에 upsert (secret 키 사용, 서버에서만)
+    → 화면 캐시 비우기 (revalidateTag)
+```
+
+| 지표 | 출처 | API 키 |
+|---|---|---|
+| Henry Hub 천연가스 | 미국 EIA Open Data API v2 (시리즈 `RNGWHHD`) | `EIA_API_KEY` |
+| 원/달러 환율 | Frankfurter API (중앙은행 기준환율 종합) | 필요 없음 |
+| SMP (육지) | 공공데이터포털 (전력거래소) | 준비 중 |
+
+- **매번 최근 30일을 다시 가져와 덮어씁니다.** 하루 실행이 빠져도 다음 날 자동으로 채워집니다.
+- **지표 하나가 실패해도 나머지는 저장됩니다.** 결과는 Vercel 로그와 응답 JSON에 지표별로 남습니다.
+- Cron 일정은 **UTC 기준**입니다. `0 22 * * *` = 매일 22:00 UTC = 07:00 KST. Hobby 플랜은 지정한 시각의 1시간 안에서 실행됩니다.
+
+### 1. 연습용 값 지우기
+SQL Editor에서 `supabase/migrations/20261221000000_switch_to_real_data.sql`을 실행합니다.
+2주차의 가짜 값을 지우고 출처 표기를 바꿉니다. **수집을 실행하기 전에** 해야 실제 값이 지워지지 않습니다.
+
+### 2. Vercel 환경변수 추가 (서버 전용 비밀값)
+
+| Key | 값 | 어디서 |
+|---|---|---|
+| `EIA_API_KEY` | EIA에서 받은 키 | EIA 가입 메일 |
+| `SUPABASE_SECRET_KEY` | `sb_secret_…` | Supabase → Project Settings → API Keys → Secret keys |
+| `CRON_SECRET` | 직접 만든 긴 무작위 문자열 (16자 이상) | 비밀번호 생성기 등 |
+
+- 세 값 모두 **`NEXT_PUBLIC_`을 붙이지 않습니다.** 붙이면 브라우저 코드에 값이 들어가 누구나 볼 수 있게 됩니다.
+- Environments는 **Production만** 선택하고, **Sensitive**를 켭니다. Cron은 Production에서만 실행되고, 비밀값은 필요한 곳에만 두는 것이 원칙입니다.
+- 저장한 뒤 **Redeploy** 합니다.
+
+### 3. 직접 한 번 실행해 보기
+1. Vercel 프로젝트 → **Settings → Cron Jobs**에서 `/api/cron/collect` 옆의 **Run**을 누릅니다.
+2. **Logs**에서 `[collect] 결과:` 줄을 찾아 지표별 `status`가 `ok`인지 확인합니다.
+3. 사이트를 새로고침해서 Henry Hub와 환율 카드에 실제 값과 그래프가 보이는지 확인합니다.
+
+### 3주차 실습 과제
+1. 다음 날 아침, 사이트의 기준일이 하루 늘었는지 확인하기 (자동 실행 확인)
+2. 브라우저에서 `/api/cron/collect`를 직접 열어 보고 `Unauthorized`가 나오는 이유 이해하기
+3. Vercel Logs에서 Cron 실행 기록 찾아보기
