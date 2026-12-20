@@ -22,6 +22,7 @@ export const henryHub: Collector = {
 
     const json = (await fetchJson(
       `https://api.eia.gov/v2/natural-gas/pri/fut/data/?${params}`,
+      [process.env.EIA_API_KEY!],
     )) as { response?: { data?: { period?: unknown; value?: unknown }[] }; error?: unknown };
 
     const rows = json.response?.data;

@@ -9,10 +9,21 @@ export type Collector = {
   collect: (from: string, to: string) => Promise<Point[]>;
 };
 
-export async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+// 일부 API는 User-Agent가 없거나 기본값인 요청을 차단하므로, 이 프로젝트를 나타내는 값을 붙입니다.
+const USER_AGENT = "energy-market-dashboard/0.1 (study project)";
+
+// secrets: 오류 메시지에 섞여 나오면 안 되는 값(API 키 등). 로그에 남기기 전에 가립니다.
+export async function fetchJson(url: string, secrets: string[] = []): Promise<unknown> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    // 실패 이유를 알 수 있도록 응답 본문 앞부분을 함께 남깁니다.
+    let body = (await res.text().catch(() => "")).slice(0, 300).replace(/\s+/g, " ");
+    for (const s of secrets) if (s) body = body.replaceAll(s, "***");
+    throw new Error(`HTTP ${res.status} ${res.statusText} ${body}`.trim());
   }
   return res.json();
 }
