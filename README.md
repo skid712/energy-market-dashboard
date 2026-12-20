@@ -141,25 +141,26 @@ sort_order
 
 | 지표 | 출처 | API 키 |
 |---|---|---|
-| Henry Hub 천연가스 | 미국 EIA Open Data API v2 (시리즈 `RNGWHHD`) | `EIA_API_KEY` |
+| Henry Hub 천연가스 | FRED API (시리즈 `DHHNGSP`, 원자료는 미국 EIA 현물가격) | `FRED_API_KEY` |
 | 원/달러 환율 | Frankfurter API (중앙은행 기준환율 종합) | 필요 없음 |
 | SMP 육지 (일평균) | 공공데이터포털: 한국전력거래소_계통한계가격 및 수요예측(하루전 발전계획용). 육지 24시간 평균, 하루전 계획이라 내일 값까지 들어옴 | `DATA_GO_KR_API_KEY` |
 
 - **매번 최근 30일을 다시 가져와 덮어씁니다.** 하루 실행이 빠져도 다음 날 자동으로 채워집니다.
 - **지표 하나가 실패해도 나머지는 저장됩니다.** 결과는 Vercel 로그와 응답 JSON에 지표별로 남습니다.
 - 모든 서버 함수는 **서울 리전(`icn1`)**에서 실행합니다 (`vercel.json`의 `regions`). 공공데이터포털은 해외 서버에서 접속이 느리거나 막힐 수 있기 때문입니다.
+- EIA API는 서울 리전 서버의 요청을 `Access Denied`로 차단해서, 같은 EIA 데이터를 제공하는 FRED로 가져옵니다. 무료 플랜은 리전을 하나만 쓸 수 있어서, 공공데이터포털(국내 접속 필요)에 맞춰 서울을 고르고 해외 API는 차단하지 않는 곳을 쓰는 방식입니다.
 - 공공데이터포털 개발계정은 **하루 100회** 호출 제한이 있습니다. 수집 한 번에 최대 2회 호출합니다.
 - Cron 일정은 **UTC 기준**입니다. `0 22 * * *` = 매일 22:00 UTC = 07:00 KST. Hobby 플랜은 지정한 시각의 1시간 안에서 실행됩니다.
 
 ### 1. 연습용 값 지우기
-SQL Editor에서 `supabase/migrations/20261221000000_switch_to_real_data.sql`과 `20261221010000_smp_label.sql`의 **내용**을 붙여 넣고 실행합니다.
+SQL Editor에서 `supabase/migrations/` 폴더의 `20261221…`로 시작하는 파일 3개의 **내용**을 순서대로 붙여 넣고 실행합니다.
 2주차의 가짜 값을 지우고 출처 표기를 바꿉니다. **수집을 실행하기 전에** 해야 실제 값이 지워지지 않습니다.
 
 ### 2. Vercel 환경변수 추가 (서버 전용 비밀값)
 
 | Key | 값 | 어디서 |
 |---|---|---|
-| `EIA_API_KEY` | EIA에서 받은 키 | EIA 가입 메일 |
+| `FRED_API_KEY` | FRED에서 받은 API 키 | fred.stlouisfed.org → My Account → API Keys |
 | `DATA_GO_KR_API_KEY` | 공공데이터포털 **일반 인증키 (Decoding)** | 마이페이지 → 활용신청 현황 → 상세 |
 | `SUPABASE_SECRET_KEY` | `sb_secret_…` | Supabase → Project Settings → API Keys → Secret keys |
 | `CRON_SECRET` | 직접 만든 긴 무작위 문자열 (16자 이상) | 비밀번호 생성기 등 |
