@@ -10,8 +10,8 @@ SMP, 천연가스 가격, 환율 같은 **공개 시장지표**를 매일 모아
 
 | 주차 | 만드는 것 | 배우는 것 | 상태 |
 |---|---|---|---|
-| 1주차 | Next.js 기본 페이지를 Vercel에 배포 | Git 연동 자동 배포, Preview URL | 진행 중 |
-| 2주차 | 지표 테이블 + 수동 입력 데이터로 차트 | Supabase Postgres, 테이블 설계, SDK | |
+| 1주차 | Next.js 기본 페이지를 Vercel에 배포 | Git 연동 자동 배포, Preview URL | 완료 |
+| 2주차 | 지표 테이블 + 수동 입력 데이터로 차트 | Supabase Postgres, 테이블 설계, SDK | 진행 중 |
 | 3주차 | 매일 API를 불러 DB에 저장 | Vercel Cron, 환경변수·비밀키 관리 | |
 | 4주차 | 로그인 후 내 관심지표·알림 기준 저장 | Supabase Auth, RLS | |
 | 심화 | 변동 AI 요약, 기준 초과 시 메일 알림 | Edge Function, 외부 AI API | |
@@ -27,15 +27,26 @@ npm run dev
 
 브라우저에서 http://localhost:3000 을 엽니다.
 
+Supabase에 연결하려면 `.env.example`을 `.env.local`로 복사해 값을 채웁니다.
+값이 없으면 샘플 데이터로 화면이 뜹니다. 화면 맨 아래 `데이터:` 표시로 어느 쪽인지 알 수 있습니다.
+
 ## 폴더 구조
 
 ```
 app/
   layout.tsx            모든 페이지를 감싸는 틀 (제목, 폰트, 언어)
   page.tsx              첫 화면 (지표 카드)
-  globals.css           전역 스타일 (Tailwind)
+  globals.css           전역 스타일 (Tailwind, 그래프 색)
+components/
+  indicator-chart.tsx   지표별 선 그래프 (마우스·키보드로 값 확인, 표로 보기)
 lib/
-  sample-indicators.ts  1주차용 샘플 값. 2주차에 Supabase로 교체
+  supabase.ts           Supabase 클라이언트 (환경변수에서 접속 정보 읽기)
+  indicators.ts         Supabase에서 지표와 최근 30일 값을 읽어 오기 (1분 캐시)
+  sample-indicators.ts  Supabase 연결 전에 쓰는 샘플 값
+  types.ts              데이터 모양(타입) 정의
+supabase/
+  migrations/           테이블·RLS 정책을 만드는 SQL
+  seed.sql              연습용 샘플 데이터 SQL
 ```
 
 ## 1주차: Vercel 배포
@@ -59,3 +70,54 @@ lib/
 1. `app/page.tsx`의 부제목 문구를 바꿔 `main`에 push 하고, 운영 주소에 반영되는지 확인하기
 2. `week1-preview` 브랜치를 만들어 카드 하나를 추가하고 push 한 뒤, Preview 주소와 운영 주소를 비교하기
 3. Vercel 대시보드의 **Deployments** 탭에서 이전 배포로 되돌리는 **Instant Rollback** 눌러 보기
+
+## 2주차: Supabase 연결
+
+### 테이블 구조
+
+```
+indicators (지표 목록)               indicator_values (날짜별 값)
+───────────────────────             ──────────────────────────────
+code        PK  ◀──────────────┐    id              PK
+name                           └──  indicator_code  FK → indicators.code
+unit                                observed_on     (지표+날짜는 한 번만)
+source                              value
+sort_order
+```
+
+지표 정보(이름·단위)와 날짜별 값을 나눈 이유: 이름을 바꿀 때 한 곳만 고치면 되고, 값 테이블은 숫자만 계속 쌓이기 때문입니다.
+
+**RLS 정책:** 두 테이블 모두 누구나 **조회만** 할 수 있습니다. 쓰기 정책은 일부러 만들지 않았습니다. 지금은 SQL Editor(관리자 권한)로 넣고, 3주차에는 서버에서 비밀키로 넣습니다.
+
+### 1. Supabase 프로젝트 만들기
+1. https://supabase.com 에서 **New project**를 누릅니다.
+2. 이름은 `energy-market-dashboard`, Region은 **Northeast Asia (Seoul)**을 고릅니다.
+3. Database Password는 비밀번호 관리자에 저장해 둡니다. 이 프로젝트 코드에서는 쓰지 않습니다.
+
+### 2. 테이블과 샘플 데이터 만들기
+1. 왼쪽 메뉴의 **SQL Editor**를 엽니다.
+2. `supabase/migrations/20261220000000_create_indicators.sql` 내용을 붙여 넣고 **Run**을 누릅니다.
+3. 새 쿼리 창에 `supabase/seed.sql` 내용을 붙여 넣고 **Run**을 누릅니다.
+4. **Table Editor**에서 두 테이블에 데이터가 들어갔는지, RLS 경고 표시가 없는지 확인합니다.
+
+### 3. 접속 정보를 Vercel에 넣기
+1. Supabase 상단의 **Connect** 버튼(또는 Project Settings → API Keys)에서 두 값을 확인합니다.
+   - Project URL: `https://<프로젝트-ID>.supabase.co`
+   - **Publishable key**: `sb_publishable_...` (예전 화면에서는 `anon` key)
+2. Vercel 프로젝트 → **Settings → Environment Variables**에 아래 두 개를 추가합니다. Environments는 Production, Preview, Development를 모두 체크합니다.
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+3. 환경변수는 **다음 배포부터** 적용됩니다. **Deployments** 탭에서 최신 배포의 `⋯` → **Redeploy**를 누릅니다.
+4. 화면 맨 아래가 `데이터: supabase`로 바뀌면 성공입니다.
+
+> **주의:** `secret` 키(예전 `service_role` 키)는 RLS를 무시하는 관리자 키입니다. 절대 `NEXT_PUBLIC_`으로 시작하는 변수에 넣지 마세요. 2주차에서는 쓰지 않습니다.
+
+### 2주차 실습 과제
+1. SQL Editor에서 오늘 SMP 값을 130으로 바꾸고, 1분쯤 뒤 새로고침해서 카드와 그래프에 반영되는지 확인하기
+   ```sql
+   insert into public.indicator_values (indicator_code, observed_on, value)
+   values ('SMP_LAND', current_date, 130)
+   on conflict (indicator_code, observed_on) do update set value = excluded.value;
+   ```
+2. `indicators`에 새 지표(예: `JKM`)를 추가하고 값을 몇 개 넣어서, 카드가 자동으로 하나 늘어나는지 확인하기
+3. RLS 확인: Supabase의 **Authentication → Policies** 화면에서 두 테이블에 SELECT 정책만 있는 것을 확인하고, 그래서 웹사이트(Publishable key)로는 조회만 되고 값을 넣거나 지울 수 없다는 것 이해하기
